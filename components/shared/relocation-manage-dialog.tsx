@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   Dialog,
@@ -49,8 +49,15 @@ export function RelocationManageDialog({
   const isEdit = mode.kind === "edit";
 
   // Reset the form whenever the dialog opens (or the edited row changes).
-  useEffect(() => {
-    if (!open) return;
+  // This runs during render, not in an effect, so the old values never paint.
+  // Starts closed so a dialog mounted already open still fills its form.
+  const [prevReset, setPrevReset] = useState({ open: false, mode });
+  if (open !== prevReset.open || mode !== prevReset.mode) {
+    setPrevReset({ open, mode });
+    if (open) resetForm();
+  }
+
+  function resetForm() {
     setError(null);
     setConfirmingDelete(false);
     if (mode.kind === "edit") {
@@ -64,7 +71,7 @@ export function RelocationManageDialog({
       setDestinationSlug("");
       setMoveDate("");
     }
-  }, [open, mode]);
+  }
 
   function submit() {
     setError(null);

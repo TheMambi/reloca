@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -9,32 +9,49 @@ import { NAV_ITEMS } from "./nav-items";
 
 const STORAGE_KEY = "reloca:sidebar-collapsed";
 
+// The collapsed flag lives in localStorage. It is read once, then kept in
+// memory, so a toggle still works when localStorage is unavailable (private
+// mode) and another tab's toggle does not flip this one mid-session.
+const listeners = new Set<() => void>();
+let collapsedInTab: boolean | null = null;
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function readCollapsed(): boolean {
+  if (collapsedInTab === null) {
+    try {
+      collapsedInTab = window.localStorage.getItem(STORAGE_KEY) === "1";
+    } catch {
+      collapsedInTab = false;
+    }
+  }
+  return collapsedInTab;
+}
+
+function writeCollapsed(next: boolean) {
+  collapsedInTab = next;
+  try {
+    window.localStorage.setItem(STORAGE_KEY, next ? "1" : "0");
+  } catch {
+    // localStorage unavailable (private mode, etc.); the in-memory value stands.
+  }
+  listeners.forEach((listener) => listener());
+}
+
 export function Sidebar() {
   const pathname = usePathname();
-  // Server always renders expanded; client reconciles from localStorage in
-  // the effect below. The brief flash on first paint when starting collapsed
-  // is an acceptable trade for avoiding a hydration mismatch.
-  const [collapsed, setCollapsed] = useState(false);
-
-  useEffect(() => {
-    try {
-      const stored = window.localStorage.getItem(STORAGE_KEY);
-      if (stored === "1") setCollapsed(true);
-    } catch {
-      // localStorage unavailable (private mode, etc.) — fall through to default.
-    }
-  }, []);
+  // Server always renders expanded; the client reads localStorage right after
+  // hydration. The brief flash on first paint when starting collapsed is an
+  // acceptable trade for avoiding a hydration mismatch.
+  const collapsed = useSyncExternalStore(subscribe, readCollapsed, () => false);
 
   function toggle() {
-    setCollapsed((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem(STORAGE_KEY, next ? "1" : "0");
-      } catch {
-        // see above
-      }
-      return next;
-    });
+    writeCollapsed(!collapsed);
   }
 
   return (

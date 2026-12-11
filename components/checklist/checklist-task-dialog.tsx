@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { CalendarIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -80,8 +80,12 @@ export function ChecklistTaskDialog({
 
   // When the dialog reopens (or the item being edited changes), refresh the
   // controlled inputs from the latest props. Without this, switching from
-  // editing row A to row B would keep A's stale values.
-  useEffect(() => {
+  // editing row A to row B would keep A's stale values. This runs during
+  // render, not in an effect, so the stale values never paint.
+  const resetDeps = [open, initial?.title, initial?.description, initial?.due_date, itemId, category];
+  const [prevResetDeps, setPrevResetDeps] = useState(resetDeps);
+  if (resetDeps.some((dep, i) => !Object.is(dep, prevResetDeps[i]))) {
+    setPrevResetDeps(resetDeps);
     if (open) {
       setTitle(initial?.title ?? "");
       setDescription(initial?.description ?? "");
@@ -89,7 +93,7 @@ export function ChecklistTaskDialog({
       setCategoryDraft(category);
       setErrorMsg(null);
     }
-  }, [open, initial?.title, initial?.description, initial?.due_date, itemId, category]);
+  }
 
   function handleOpenChange(next: boolean) {
     if (!next) {

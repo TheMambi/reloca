@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { daysUntilIso, isValidIsoDate } from "@/lib/dates";
 
 // Earlier versions kept an unsaved date under this key and preferred it to the
@@ -41,16 +41,26 @@ export function moveProgressPct(
  */
 export function useMoveDate(serverDefault: string | null = null) {
   const [moveDate, setMoveDate] = useState<string | null>(serverDefault);
-  const [hydrated, setHydrated] = useState(false);
-
-  useEffect(() => {
+  // A new server value replaces the shown date during render, not in an effect.
+  const [prevServerDefault, setPrevServerDefault] = useState(serverDefault);
+  if (serverDefault !== prevServerDefault) {
+    setPrevServerDefault(serverDefault);
     setMoveDate(serverDefault);
-    setHydrated(true);
-  }, [serverDefault]);
+  }
+  // False on the server and during hydration, true once on the client.
+  const hydrated = useSyncExternalStore(
+    subscribeNever,
+    () => true,
+    () => false,
+  );
 
   useEffect(() => {
     window.localStorage.removeItem(LEGACY_STORAGE_KEY);
   }, []);
 
   return { moveDate, setMoveDate, hydrated };
+}
+
+function subscribeNever() {
+  return () => {};
 }

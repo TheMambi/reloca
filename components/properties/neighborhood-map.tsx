@@ -56,10 +56,12 @@ export function NeighborhoodMap({
   const mapRef = useRef<maplibregl.Map | null>(null);
   // Why: popup containers are owned by maplibre (it inserts/removes them
   // from the DOM as popups open and close); React mounts INTO them via
-  // portal. Keep a stable ref keyed by neighborhood so re-renders find
-  // the same container the marker is bound to.
-  const popupContainersRef = useRef<Map<string, HTMLDivElement>>(new Map());
-  const [openKey, setOpenKey] = useState<string | null>(null);
+  // portal. The open popup's container is kept in state with its key, so
+  // render reads it without touching a ref.
+  const [openPopup, setOpenPopup] = useState<{
+    key: string;
+    container: HTMLDivElement;
+  } | null>(null);
 
   // Every server refresh hands this component new arrays and objects, even
   // when nothing on the map changed (saving a neighborhood does exactly that).
@@ -81,12 +83,6 @@ export function NeighborhoodMap({
       activePoint: { lat: number; lng: number } | null;
       fallback: [number, number];
     };
-
-    // Why: capture the ref's current Map at effect-start so cleanup uses the
-    // same object the setup populated -- React eslint warns when cleanup
-    // dereferences ref.current directly because the ref can be reassigned
-    // before the cleanup runs (esp. across StrictMode double-invokes in dev).
-    const popupContainers = popupContainersRef.current;
 
     const map = new maplibregl.Map({
       container: containerRef.current,
@@ -137,7 +133,6 @@ export function NeighborhoodMap({
     // it. Save-state lives in the popup heart, not the pin color.
     pins.forEach(({ k, lng, lat }) => {
       const container = document.createElement("div");
-      popupContainers.set(k, container);
 
       const popup = new maplibregl.Popup({
         offset: 16,
@@ -145,9 +140,9 @@ export function NeighborhoodMap({
         closeOnClick: true,
       }).setDOMContent(container);
 
-      popup.on("open", () => setOpenKey(k));
+      popup.on("open", () => setOpenPopup({ key: k, container }));
       popup.on("close", () => {
-        setOpenKey((current) => (current === k ? null : current));
+        setOpenPopup((current) => (current?.key === k ? null : current));
       });
 
       new maplibregl.Marker({ color: "var(--muted-foreground)" })
@@ -159,8 +154,7 @@ export function NeighborhoodMap({
     return () => {
       map.remove();
       mapRef.current = null;
-      popupContainers.clear();
-      setOpenKey(null);
+      setOpenPopup(null);
     };
   }, [mapKey]);
 
@@ -169,13 +163,11 @@ export function NeighborhoodMap({
     : `Map of ${pluralize(summaries.length, "neighborhood", "neighborhoods")}.`;
 
   // The portal target only exists while maplibre has the popup open. Rendering
-  // the portal contingent on `openKey` keeps React's tree honest.
-  const openSummary = openKey
-    ? (summaries.find((s) => key(s) === openKey) ?? null)
+  // the portal contingent on `openPopup` keeps React's tree honest.
+  const openSummary = openPopup
+    ? (summaries.find((s) => key(s) === openPopup.key) ?? null)
     : null;
-  const openContainer = openKey
-    ? (popupContainersRef.current.get(openKey) ?? null)
-    : null;
+  const openContainer = openPopup?.container ?? null;
 
   return (
     <>
